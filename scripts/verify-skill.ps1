@@ -79,30 +79,35 @@ foreach ($rel in @('.claude-plugin\marketplace.json','tests\test-prompts.json'))
     }
 }
 
-# 4. End-to-End Sandbox Test (Auth Gate -> Dry-Run -> Execute -> LIFO Undo + /XJ Protection)
-Write-Host "`n[4/4] End-to-End Sandbox Test (Auth Gate -> Dry-Run -> Execute -> LIFO Undo + /XJ)..." -ForegroundColor Yellow
+# 4. End-to-End Sandbox Test (Auth Gate -> Dry-Run -> Execute -> LIFO Undo + Edge Regressions)
+Write-Host "`n[4/4] End-to-End Sandbox Test (Auth Gate -> Dry-Run -> Execute -> LIFO Undo + Regressions)..." -ForegroundColor Yellow
 $sbx = Join-Path $env:TEMP ("wso_verify_" + [guid]::NewGuid().ToString('N').Substring(0,8))
 $logDir = Join-Path $sbx "logs"
+$tmpEnv = "WSO_VERIFY_TMP_" + [guid]::NewGuid().ToString('N').Substring(0,8)
+$srcDir = Join-Path $sbx 'src_$money'
+$dstDir = Join-Path $sbx 'dst_$money'
 try {
-    New-Item -ItemType Directory -Path "$sbx\src_dir","$sbx\cache_dir","$sbx\external_target","$sbx\junk_with_junction" -Force | Out-Null
-    Set-Content -Path "$sbx\src_dir\data.txt" -Value "ok" -Encoding UTF8
+    New-Item -ItemType Directory -Path $srcDir,"$sbx\cache_dir","$sbx\external_target","$sbx\junk_with_junction" -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $srcDir "data.txt") -Value "ok" -Encoding UTF8
     Set-Content -Path "$sbx\cache_dir\junk.tmp" -Value "tmp" -Encoding UTF8
     Set-Content -Path "$sbx\external_target\precious.txt" -Value "KEEP_ME" -Encoding UTF8
     Set-Content -Path "$sbx\junk_with_junction\stale.tmp" -Value "stale" -Encoding UTF8
     cmd.exe /c "mklink /J `"$sbx\junk_with_junction\ext_link`" `"$sbx\external_target`"" 2>&1 | Out-Null
     if (-not (Test-Path -LiteralPath "$sbx\junk_with_junction\ext_link\precious.txt")) { throw "Failed to create test junction!" }
-    Set-Content -Path "$sbx\app.ini" -Value "path=C:\Old" -Encoding UTF8
+    [System.IO.File]::WriteAllText("$sbx\app.ini", "path=C:\Old", (New-Object System.Text.UTF8Encoding($false)))
 
     $planFile = Join-Path $sbx "plan.json"
-    @{
+    $planJson = @{
         name = "verify-sandbox"
         actions = @(
-            @{ type = "move_dir_atomic"; source = "$sbx\src_dir"; destination = "$sbx\dst_dir"; description = "move" },
+            @{ type = "move_dir_atomic"; source = $srcDir; destination = $dstDir; description = "move dollar path" },
             @{ type = "clean_cache_best_effort"; path = "$sbx\cache_dir"; description = "clean" },
             @{ type = "remove_longpath_dir"; path = "$sbx\junk_with_junction"; description = "remove dir with junction safely" },
-            @{ type = "update_text_replace"; path = "$sbx\app.ini"; find = "C:\Old"; replace = "D:\New"; description = "edit" }
+            @{ type = "update_text_replace"; path = "$sbx\app.ini"; find = "C:\Old"; replace = "D:\New"; description = "edit no-BOM ini" },
+            @{ type = "set_env_var"; scope = "User"; name = $tmpEnv; value = "D:\TempCache"; description = "create temp env var" }
         )
-    } | ConvertTo-Json -Depth 4 | Set-Content -Path $planFile -Encoding UTF8
+    } | ConvertTo-Json -Depth 4
+    [System.IO.File]::WriteAllText($planFile, $planJson, (New-Object System.Text.UTF8Encoding($false)))
 
     $execScript = Join-Path $PSScriptRoot "invoke-storage-plan.ps1"
 
@@ -116,28 +121,58 @@ try {
 
     # 4b. Dry-run must not mutate
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File $execScript -PlanPath $planFile -LogDir $logDir 2>&1 | Out-Null
-    if (-not (Test-Path "$sbx\src_dir\data.txt") -or (Test-Path "$sbx\dst_dir") -or -not (Test-Path "$sbx\junk_with_junction\stale.tmp")) {
-        throw "Dry-run mutated files!"
+    if (-not (Test-Path -LiteralPath (Join-Path $srcDir "data.txt")) -or (Test-Path -LiteralPath $dstDir) -or -not (Test-Path "$sbx\junk_with_junction\stale.tmp") -or ($null -ne [Environment]::GetEnvironmentVariable($tmpEnv, 'User'))) {
+        throw "Dry-run mutated files or env!"
     }
 
-    # 4c. Authorized execute must mutate, preserve junction target (/XJ), & emit log/json/undo
+    # 4c. Authorized execute must mutate, preserve junction target (/XJ), preserve no-BOM, set env, & emit log/json/undo
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File $execScript -PlanPath $planFile -Execute -ConfirmedByUser -LogDir $logDir 2>&1 | Out-Null
     $undo = Get-ChildItem $logDir -Filter "undo_*.ps1" | Select-Object -First 1
-    if ((Test-Path "$sbx\src_dir") -or -not (Test-Path "$sbx\dst_dir\data.txt") -or -not $undo) { throw "Execute failed or missing undo script!" }
+    $resJson = Get-ChildItem $logDir -Filter "result_*.json" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ((Test-Path -LiteralPath $srcDir) -or -not (Test-Path -LiteralPath (Join-Path $dstDir "data.txt")) -or -not $undo -or -not $resJson) {
+        throw "Execute failed or missing undo/result artifact!"
+    }
     if ((Test-Path "$sbx\junk_with_junction") -or -not (Test-Path "$sbx\external_target\precious.txt") -or ((Get-Content "$sbx\external_target\precious.txt" -Raw).Trim() -ne "KEEP_ME")) {
         throw "Junction protection (/XJ) failed: external target was modified or junk_with_junction remained!"
     }
-
-    # 4d. Undo must restore moved dir & config
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -File $undo.FullName 2>&1 | Out-Null
-    if (-not (Test-Path "$sbx\src_dir\data.txt") -or (Test-Path "$sbx\dst_dir") -or ((Get-Content "$sbx\app.ini" -Raw).Trim() -ne "path=C:\Old")) {
-        throw "Undo failed to restore state!"
+    $appBytes = [System.IO.File]::ReadAllBytes("$sbx\app.ini")
+    if ($appBytes.Length -ge 3 -and $appBytes[0] -eq 0xEF -and $appBytes[1] -eq 0xBB -and $appBytes[2] -eq 0xBF) {
+        throw "update_text_replace injected an unexpected UTF-8 BOM!"
     }
-    Write-Host "  [PASS] AuthGate=2, DryRun=0-mutation, Execute=OK, Junction=/XJ-safe, Undo=100%-restored." -ForegroundColor Green
+    $jsonBytes = [System.IO.File]::ReadAllBytes($resJson.FullName)
+    if ($jsonBytes.Length -ge 3 -and $jsonBytes[0] -eq 0xEF -and $jsonBytes[1] -eq 0xBB -and $jsonBytes[2] -eq 0xBF) {
+        throw "result_*.json was written with a UTF-8 BOM!"
+    }
+    if ([Environment]::GetEnvironmentVariable($tmpEnv, 'User') -ne 'D:\TempCache') {
+        throw "set_env_var failed to set $tmpEnv!"
+    }
+
+    # 4d. Undo must restore dollar-path moved dir, no-BOM config, & remove newly created env var ($null)
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File $undo.FullName 2>&1 | Out-Null
+    if (-not (Test-Path -LiteralPath (Join-Path $srcDir "data.txt")) -or (Test-Path -LiteralPath $dstDir) -or ([System.IO.File]::ReadAllText("$sbx\app.ini", [System.Text.Encoding]::UTF8).Trim() -ne "path=C:\Old")) {
+        throw "Undo failed to restore directory or config state!"
+    }
+    if ($null -ne [Environment]::GetEnvironmentVariable($tmpEnv, 'User')) {
+        throw "Undo failed to remove newly created env var $tmpEnv!"
+    }
+
+    # 4e. Parser unit regression: quoted MySQL --defaults-file path containing spaces
+    $sampleMysql = '"C:\Program Files\MySQL\MySQL Server 8.0\bin\mysqld.exe" --defaults-file="C:\ProgramData\MySQL\MySQL Server 8.0\my.ini" MySQL80'
+    if ($sampleMysql -notmatch '--defaults-file=(?:"([^"]+)"|([^\s]+))') {
+        throw "MySQL --defaults-file regex failed to match!"
+    }
+    $parsedIni = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }
+    if ($parsedIni -ne 'C:\ProgramData\MySQL\MySQL Server 8.0\my.ini') {
+        throw "MySQL --defaults-file regex truncated spaces: got '$parsedIni'"
+    }
+
+    Write-Host "  [PASS] AuthGate=2, DryRun=0-mutation, Execute=OK, Junction=safe, NoBOM=OK, EnvNullUndo=OK, DollarPathUndo=OK." -ForegroundColor Green
 } catch {
     $failures++
     Write-Host "  [FAIL] Sandbox test: $($_.Exception.Message)" -ForegroundColor Red
 } finally {
+    [Environment]::SetEnvironmentVariable($tmpEnv, $null, 'User')
+    [Environment]::SetEnvironmentVariable($tmpEnv, $null, 'Process')
     if (Test-Path -LiteralPath "$sbx\junk_with_junction\ext_link") {
         cmd.exe /c "rmdir `"$sbx\junk_with_junction\ext_link`"" 2>&1 | Out-Null
     }

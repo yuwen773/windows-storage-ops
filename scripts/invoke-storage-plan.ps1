@@ -18,11 +18,17 @@ $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot "safe-fs.ps1")
 Disable-ConsoleQuickEdit
 
+function ConvertTo-PsLiteral {
+    param([AllowNull()][string]$Text)
+    if ($null -eq $Text) { return '$null' }
+    return "'" + ($Text -replace "'", "''") + "'"
+}
+
 if (-not (Test-Path -LiteralPath $PlanPath)) {
     throw "Plan JSON file not found: $PlanPath"
 }
 
-$plan = Get-Content -LiteralPath $PlanPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$plan = [System.IO.File]::ReadAllText($PlanPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
 $actions = @($plan.actions)
 if ($actions.Count -eq 0) {
     Write-Host "Plan contains 0 actions. Nothing to do." -ForegroundColor Yellow
@@ -52,7 +58,7 @@ $undoLines.Add("#requires -Version 5.1")
 $undoLines.Add("# Auto-generated rollback script for plan '$($plan.name)' ($ts)")
 $undoLines.Add("# NOTE: Only reversible actions (moves, env vars, PATH, config edits) are included; permanent deletions cannot be undone.")
 $undoLines.Add("`$ErrorActionPreference = 'Continue'")
-$undoLines.Add(". `"$PSScriptRoot\safe-fs.ps1`"")
+$undoLines.Add(". $(ConvertTo-PsLiteral (Join-Path $PSScriptRoot 'safe-fs.ps1'))")
 
 function Get-FixedDriveFreeMap {
     $map = [ordered]@{}
@@ -111,7 +117,7 @@ try {
                     $r = Move-DirAtomic -Source $act.source -Destination $act.destination
                     if ($r.Ok) {
                         $detail = $r.Message
-                        $undoLines.Add("Move-DirAtomic -Source `"$($act.destination)`" -Destination `"$($act.source)`"")
+                        $undoLines.Add("Move-DirAtomic -Source $(ConvertTo-PsLiteral $act.destination) -Destination $(ConvertTo-PsLiteral $act.source)")
                     } else {
                         $status = 'FAILED'
                         $sampleFiles = @(Get-ChildItem -LiteralPath $act.source -Recurse -Depth 2 -File -Force -ErrorAction SilentlyContinue | Select-Object -First 80 -ExpandProperty FullName)
@@ -126,7 +132,7 @@ try {
                     $rc = $LASTEXITCODE
                     if ($rc -lt 8) {
                         $detail = "robocopy exit=$rc ($($act.source) -> $($act.destination))"
-                        $undoLines.Add("robocopy `"$($act.destination)`" `"$($act.source)`" /E /MOVE /XJ /R:1 /W:1 /MT:8 /NFL /NDL /NJH /NJS /NP")
+                        $undoLines.Add("robocopy $(ConvertTo-PsLiteral $act.destination) $(ConvertTo-PsLiteral $act.source) /E /MOVE /XJ /R:1 /W:1 /MT:8 /NFL /NDL /NJH /NJS /NP")
                     } else {
                         $status = 'FAILED'; $detail = "robocopy error exit=$rc"
                     }
@@ -154,8 +160,8 @@ try {
                     $r = Set-EnvVarIdempotent -Name $act.name -Value $act.value -Scope $scope
                     $detail = "Scope=$scope Changed=$($r.Changed) Value='$($act.value)'"
                     if ($r.Changed) {
-                        $prevEsc = if ($null -eq $prev) { '$null' } else { "`"$prev`"" }
-                        $undoLines.Add("Set-EnvVarIdempotent -Name `"$($act.name)`" -Value $prevEsc -Scope `"$scope`"")
+                        $prevEsc = if ([string]::IsNullOrEmpty($prev)) { '$null' } else { ConvertTo-PsLiteral $prev }
+                        $undoLines.Add("Set-EnvVarIdempotent -Name $(ConvertTo-PsLiteral $act.name) -Value $prevEsc -Scope $(ConvertTo-PsLiteral $scope)")
                     }
                 }
                 'update_path_replace' {
@@ -163,7 +169,7 @@ try {
                     if ($scope -eq 'Machine' -and -not $isAdmin) { throw "Machine PATH update requires Administrator privileges." }
                     $raw = [Environment]::GetEnvironmentVariable('Path', $scope)
                     $bakFile = Join-Path $LogDir "path_backup_${scope}_${ts}.txt"
-                    $raw | Set-Content -LiteralPath $bakFile -Encoding UTF8
+                    [System.IO.File]::WriteAllText($bakFile, [string]$raw, (New-Object System.Text.UTF8Encoding($false)))
                     $parts = @($raw -split ';' | Where-Object { $_ -and $_.Trim() -ne '' })
                     $newParts = New-Object System.Collections.Generic.List[string]
                     $seen = @{}
@@ -183,7 +189,7 @@ try {
                     if ($joined -ne $raw) {
                         [Environment]::SetEnvironmentVariable('Path', $joined, $scope)
                         Sync-ProcessEnv
-                        $undoLines.Add("[Environment]::SetEnvironmentVariable('Path', (Get-Content -Raw `"$bakFile`"), `"$scope`")")
+                        $undoLines.Add("[Environment]::SetEnvironmentVariable('Path', [System.IO.File]::ReadAllText($(ConvertTo-PsLiteral $bakFile), [System.Text.Encoding]::UTF8), $(ConvertTo-PsLiteral $scope))")
                         $detail = "Updated $scope PATH (backup: $bakFile)"
                     } else {
                         $detail = "No change needed in $scope PATH"
@@ -193,10 +199,12 @@ try {
                     if (-not (Test-Path -LiteralPath $act.path)) { throw "Config file not found: $($act.path)" }
                     $bak = "$($act.path).bak_$ts"
                     Copy-Item -LiteralPath $act.path -Destination $bak -Force
-                    $raw = Get-Content -LiteralPath $act.path -Raw -Encoding UTF8
+                    $origBytes = [System.IO.File]::ReadAllBytes($act.path)
+                    $hasBom = ($origBytes.Length -ge 3 -and $origBytes[0] -eq 0xEF -and $origBytes[1] -eq 0xBB -and $origBytes[2] -eq 0xBF)
+                    $raw = [System.IO.File]::ReadAllText($act.path, [System.Text.Encoding]::UTF8)
                     $updated = $raw.Replace([string]$act.find, [string]$act.replace)
-                    Set-Content -LiteralPath $act.path -Value $updated -NoNewline -Encoding UTF8
-                    $undoLines.Add("Copy-Item -LiteralPath `"$bak`" -Destination `"$($act.path)`" -Force")
+                    [System.IO.File]::WriteAllText($act.path, $updated, (New-Object System.Text.UTF8Encoding($hasBom)))
+                    $undoLines.Add("Copy-Item -LiteralPath $(ConvertTo-PsLiteral $bak) -Destination $(ConvertTo-PsLiteral $act.path) -Force")
                     $detail = "Updated $($act.path) (backup: $bak)"
                 }
                 'repair_git_worktrees' {
@@ -234,7 +242,7 @@ try {
         $header = @($undoLines[0..4])
         $body   = @($undoLines[5..($undoLines.Count - 1)])
         [array]::Reverse($body)
-        ($header + $body) | Set-Content -LiteralPath $undoFile -Encoding UTF8
+        [System.IO.File]::WriteAllLines($undoFile, [string[]]($header + $body), (New-Object System.Text.UTF8Encoding($true)))
         Write-Host "`nRollback script generated: $undoFile" -ForegroundColor Cyan
     }
 
@@ -249,7 +257,7 @@ try {
         DeltaGB      = $deltas
         Results      = $results
     }
-    $summary | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $resultFile -Encoding UTF8
+    [System.IO.File]::WriteAllText($resultFile, ($summary | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
 
     Write-Host "`n================ SUMMARY ================" -ForegroundColor Cyan
     foreach ($dl in $deltas.Keys) {

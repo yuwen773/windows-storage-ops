@@ -13,24 +13,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-
-function Get-DirStatsFast {
-    <# Multi-threaded native NTFS size + file count via robocopy /L /XJ (supports en-US & zh-CN). #>
-    param([Parameter(Mandatory = $true)][string]$Path)
-    if (-not (Test-Path -LiteralPath $Path)) { return $null }
-    $out = @(robocopy $Path "NULL" /L /E /BYTES /NFL /NDL /NJH /XJ /R:0 /W:0 /MT:8 2>$null)
-    $files = 0L; $bytes = 0L
-    foreach ($line in $out) {
-        if ($line -match '^\s*(?:Files|文件)\s*:\s*(\d+)') { $files = [int64]$Matches[1] }
-        elseif ($line -match '^\s*(?:Bytes|字节)\s*:\s*(\d+)') { $bytes = [int64]$Matches[1] }
-    }
-    return [PSCustomObject]@{
-        Path  = $Path
-        Files = $files
-        GB    = [math]::Round($bytes / 1GB, 2)
-        Bytes = $bytes
-    }
-}
+. (Join-Path $PSScriptRoot "safe-fs.ps1")
 
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -174,7 +157,13 @@ if ($evIni) {
 
 # --- PHASE 4: Docker, WSL2 & Database Services (Read-Only, never auto-start!) ---
 Write-Host "`n[Phase 4] WSL2, Docker & Database Services" -ForegroundColor Yellow
-$wslOut = @(wsl --list --verbose 2>$null)
+$prevWslUtf8 = $env:WSL_UTF8
+$env:WSL_UTF8 = '1'
+try {
+    $wslOut = @(wsl --list --verbose 2>$null | ForEach-Object { ([string]$_) -replace "\0", "" } | Where-Object { $_.Trim() -ne '' })
+} finally {
+    if ($null -eq $prevWslUtf8) { Remove-Item Env:\WSL_UTF8 -ErrorAction SilentlyContinue } else { $env:WSL_UTF8 = $prevWslUtf8 }
+}
 if ($wslOut.Count -gt 0) {
     Write-Host "  WSL2:"
     ($wslOut | Out-String).TrimEnd() | Write-Host
@@ -190,8 +179,8 @@ $dbSvcs = @(Get-CimInstance Win32_Service -ErrorAction SilentlyContinue | Where-
 Write-Host ("  Database Windows Services: " + $dbSvcs.Count)
 foreach ($s in $dbSvcs) {
     Write-Host "    - $($s.Name) [$($s.State)/$($s.StartMode)]: $($s.PathName)"
-    if ($s.PathName -match '--defaults-file=([^\s]+)') {
-        $iniPath = $Matches[1].Trim('"')
+    if ($s.PathName -match '--defaults-file=(?:"([^"]+)"|([^\s]+))') {
+        $iniPath = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }
         if (Test-Path -LiteralPath $iniPath) {
             $dd = (Select-String -Path $iniPath -Pattern '^\s*datadir\s*=\s*(.+)$' | Select-Object -First 1)
             if ($dd) {

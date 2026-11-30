@@ -11,6 +11,8 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot "safe-fs.ps1")
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
 
 Write-Host "================ WORKSTATION QUARTERLY AUDIT ($(Get-Date -Format 'yyyy-MM-dd HH:mm')) ================" -ForegroundColor Cyan
 
@@ -67,7 +69,8 @@ foreach ($envKey in @('NPM_CONFIG_CACHE','PNPM_STORE_DIR','PIP_CACHE_DIR','UV_CA
 foreach ($extra in $ExtraCacheDirs) { if (Test-Path -LiteralPath $extra) { $cacheCheck.Add($extra) } }
 
 foreach ($cDir in ($cacheCheck | Sort-Object -Unique)) {
-    $gb = [math]::Round(((Get-ChildItem -LiteralPath $cDir -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1GB), 2)
+    $st = Get-DirStatsFast -Path $cDir
+    $gb = if ($st) { $st.GB } else { 0 }
     Write-Host ("  {0,-42} : {1,6} GB" -f $cDir, $gb)
 }
 
@@ -126,4 +129,6 @@ if (Test-Path -LiteralPath $logRoot) {
     $logs = @(Get-ChildItem -LiteralPath $logRoot -File -ErrorAction SilentlyContinue)
     Write-Host ("`n[7] Skill Operation Logs: $($logs.Count) file(s) in $logRoot") -ForegroundColor Cyan
 }
+$sw.Stop()
 Write-Host "`n[8] Backup Reminder: Verify irreplaceable personal documents are backed up off-disk & active repos are git-pushed." -ForegroundColor Cyan
+Write-Host ("`nAudit finished in {0:N1}s (STRICT READ-ONLY)." -f $sw.Elapsed.TotalSeconds) -ForegroundColor Green

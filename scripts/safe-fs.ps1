@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
     Safe Windows PowerShell 5.1 file, process, env, git-worktree, and console primitives (v2).
@@ -173,20 +173,21 @@ function Remove-FilesBestEffort {
 }
 
 function Set-EnvVarIdempotent {
-    <# Updates User/Machine env var ONLY if value changed (avoids slow redundant WM_SETTINGCHANGE broadcasts) and syncs current process. #>
+    <# Updates User/Machine env var ONLY if value changed (supports empty/$null removal) and syncs current process. #>
     param(
         [Parameter(Mandatory = $true)][string]$Name,
-        [Parameter(Mandatory = $true)][AllowNull()][string]$Value,
+        [Parameter(Mandatory = $true)][AllowNull()][AllowEmptyString()][string]$Value,
         [ValidateSet('User','Machine')][string]$Scope = 'User'
     )
+    $effective = if ([string]::IsNullOrEmpty($Value)) { $null } else { $Value }
     $current = [Environment]::GetEnvironmentVariable($Name, $Scope)
-    if ($current -ne $Value) {
-        [Environment]::SetEnvironmentVariable($Name, $Value, $Scope)
-        [Environment]::SetEnvironmentVariable($Name, $Value, 'Process')
-        return [PSCustomObject]@{ Name = $Name; Scope = $Scope; Changed = $true; Value = $Value }
+    if ($current -ne $effective) {
+        [Environment]::SetEnvironmentVariable($Name, $effective, $Scope)
+        [Environment]::SetEnvironmentVariable($Name, $effective, 'Process')
+        return [PSCustomObject]@{ Name = $Name; Scope = $Scope; Changed = $true; Value = $effective }
     }
-    [Environment]::SetEnvironmentVariable($Name, $Value, 'Process')
-    return [PSCustomObject]@{ Name = $Name; Scope = $Scope; Changed = $false; Value = $Value }
+    [Environment]::SetEnvironmentVariable($Name, $effective, 'Process')
+    return [PSCustomObject]@{ Name = $Name; Scope = $Scope; Changed = $false; Value = $effective }
 }
 
 function Sync-ProcessEnv {
@@ -223,5 +224,23 @@ function Repair-GitWorktreesSafe {
         TotalCount    = $list.Count
         StaleOldCount = $stale.Count
         StaleEntries  = $stale
+    }
+}
+
+function Get-DirStatsFast {
+    <# Multi-threaded native NTFS size + file count via robocopy /L /XJ (supports en-US & zh-CN). #>
+    param([Parameter(Mandatory = $true)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path)) { return $null }
+    $out = @(robocopy $Path "NULL" /L /E /BYTES /NFL /NDL /NJH /XJ /R:0 /W:0 /MT:8 2>$null)
+    $files = 0L; $bytes = 0L
+    foreach ($line in $out) {
+        if ($line -match '^\s*(?:Files|文件)\s*:\s*(\d+)') { $files = [int64]$Matches[1] }
+        elseif ($line -match '^\s*(?:Bytes|字节)\s*:\s*(\d+)') { $bytes = [int64]$Matches[1] }
+    }
+    return [PSCustomObject]@{
+        Path  = $Path
+        Files = $files
+        GB    = [math]::Round($bytes / 1GB, 2)
+        Bytes = $bytes
     }
 }
