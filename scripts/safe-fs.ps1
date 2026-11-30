@@ -3,7 +3,7 @@
 .SYNOPSIS
     Safe Windows PowerShell 5.1 file, process, env, git-worktree, and console primitives (v2).
     Dot-source this file inside operational scripts:
-        . "$env:USERPROFILE\.gemini\config\skills\windows-storage-ops\scripts\safe-fs.ps1"
+        . (Join-Path $PSScriptRoot "safe-fs.ps1")
 #>
 
 function Disable-ConsoleQuickEdit {
@@ -100,15 +100,49 @@ function Move-DirAtomic {
 }
 
 function Remove-LongPathDir {
-    <# Safely deletes deep trees (>260 char MAX_PATH) such as node_modules using robocopy /MIR + \\?\ rd. #>
+    <# Safely deletes deep trees (>260 char MAX_PATH) without ever traversing Directory Junctions or symlinks. #>
     param([Parameter(Mandatory = $true)][string]$Path)
     if (-not (Test-Path -LiteralPath $Path)) { return $true }
+    $cleanPath = $Path.TrimEnd('\')
+    $item = Get-Item -LiteralPath $cleanPath -Force -ErrorAction SilentlyContinue
+    if ($item -and ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+        if ($item.PSIsContainer) { [System.IO.Directory]::Delete($cleanPath, $false) }
+        else { [System.IO.File]::Delete($cleanPath) }
+        return (-not (Test-Path -LiteralPath $cleanPath))
+    }
+
+    $longPath = if ($cleanPath.StartsWith('\\?\')) { $cleanPath } else { "\\?\$cleanPath" }
+
+    # Phase 1: Unlink all nested Directory Junctions/Symlinks BEFORE robocopy /MIR
+    # (Windows robocopy /MIR /PURGE can traverse destination junctions even with /XJ!)
+    $stack = New-Object System.Collections.Generic.Stack[string]
+    $stack.Push($longPath)
+    $unlinkFailures = 0
+    while ($stack.Count -gt 0) {
+        $cur = $stack.Pop()
+        try { $subs = [System.IO.Directory]::GetDirectories($cur) } catch { continue }
+        foreach ($sub in $subs) {
+            try {
+                $attrs = [System.IO.File]::GetAttributes($sub)
+                if (($attrs -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+                    [System.IO.Directory]::Delete($sub, $false)
+                } else {
+                    $stack.Push($sub)
+                }
+            } catch {
+                $unlinkFailures++
+            }
+        }
+    }
+    if ($unlinkFailures -gt 0) { return $false }
+
+    # Phase 2: Now zero ReparsePoints remain inside $cleanPath; safe to mirror-purge >260-char paths
     $empty = Join-Path $env:TEMP ("empty_del_" + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $empty -Force | Out-Null
     try {
-        robocopy $empty $Path /MIR /R:1 /W:0 /NFL /NDL /NJH /NJS /NP | Out-Null
-        cmd.exe /c "rd /s /q `"\\?\$Path`"" 2>&1 | Out-Null
-        return (-not (Test-Path -LiteralPath $Path))
+        robocopy $empty $cleanPath /MIR /XJ /XJD /R:1 /W:0 /NFL /NDL /NJH /NJS /NP | Out-Null
+        cmd.exe /c "rd /s /q `"$longPath`"" 2>&1 | Out-Null
+        return (-not (Test-Path -LiteralPath $cleanPath))
     } finally {
         Remove-Item -LiteralPath $empty -Force -ErrorAction SilentlyContinue
     }

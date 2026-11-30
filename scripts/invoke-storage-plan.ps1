@@ -122,11 +122,11 @@ try {
                 }
                 'move_dir_cross_volume' {
                     New-Item -ItemType Directory -Path $act.destination -Force | Out-Null
-                    robocopy $act.source $act.destination /E /MOVE /R:1 /W:1 /MT:8 /NFL /NDL /NJH /NJS /NP | Out-Null
+                    robocopy $act.source $act.destination /E /MOVE /XJ /R:1 /W:1 /MT:8 /NFL /NDL /NJH /NJS /NP | Out-Null
                     $rc = $LASTEXITCODE
                     if ($rc -lt 8) {
                         $detail = "robocopy exit=$rc ($($act.source) -> $($act.destination))"
-                        $undoLines.Add("robocopy `"$($act.destination)`" `"$($act.source)`" /E /MOVE /R:1 /W:1 /MT:8 /NFL /NDL /NJH /NJS /NP")
+                        $undoLines.Add("robocopy `"$($act.destination)`" `"$($act.source)`" /E /MOVE /XJ /R:1 /W:1 /MT:8 /NFL /NDL /NJH /NJS /NP")
                     } else {
                         $status = 'FAILED'; $detail = "robocopy error exit=$rc"
                     }

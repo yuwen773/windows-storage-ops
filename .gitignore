@@ -4,3 +4,4 @@ result_*.json
 undo_*.ps1
 Thumbs.db
 .DS_Store
+.privacy-denylist.local
