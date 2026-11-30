@@ -3,7 +3,7 @@
 All notable changes to `windows-storage-ops` are documented in this file.
 Every release explains **why** changes were made, not just what changed.
 
-## [Unreleased]
+## [1.1.0] - 2026-11-30
 
 ### Why These Fixes Were Made
 A live second-round audit on real Windows 11 environments uncovered several subtle edge cases masked by happy-path CI:
