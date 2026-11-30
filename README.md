@@ -7,7 +7,6 @@
 > *「普通清理工具只会帮你删 Temp；真正拖垮 Windows 开发机的，是藏在深水区的虚胖虚拟盘、满地乱爬的 Worktree、吃光内存的全文索引和一挪就炸的目录耦合。」*
 
 [![Agent Skills](https://img.shields.io/badge/Agent%20Skills-windows--storage--ops-blueviolet)](SKILL.md)
-[![skills.sh](https://skills.sh/b/yuwen773/windows-storage-ops)](https://skills.sh/yuwen773/windows-storage-ops)
 [![Windows CI](https://github.com/yuwen773/windows-storage-ops/actions/workflows/ci.yml/badge.svg)](https://github.com/yuwen773/windows-storage-ops/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-blue)](SKILL.md)
 [![Runtime](https://img.shields.io/badge/Runtime-Antigravity%20%7C%20Claude%20Code%20%7C%20Codex%20%7C%20Cursor-10b981)](SKILL.md)
@@ -65,8 +64,11 @@
 # 方式 1：通过 skills CLI 一行安装
 npx skills add yuwen773/windows-storage-ops
 
-# 方式 2：手动克隆到全局 Skills 目录（Antigravity / Claude Code / Codex / Cursor 均兼容）
-git clone https://github.com/yuwen773/windows-storage-ops ~/.gemini/config/skills/windows-storage-ops
+# 方式 2：手动克隆到你的 Agent 全局或项目 Skills 目录
+# Claude Code: ~/.claude/skills/windows-storage-ops
+# Antigravity: ~/.gemini/config/skills/windows-storage-ops
+# 项目通用:    .agents/skills/windows-storage-ops
+git clone https://github.com/yuwen773/windows-storage-ops ~/.claude/skills/windows-storage-ops
 ```
 
 装完后，直接对你的 Agent 说这**第一句话**：
@@ -141,7 +143,8 @@ windows-storage-ops/
 │   └── captured_session.json          # 脱敏会话回放数据
 ├── references/
 │   ├── deep-audit-protocol.md         # Phase 0–8 只读深度审计协议与 4 桶可回收口径
-│   └── directory-governance.md        # 5 大目录支柱、命名规范与二阶耦合反例手册
+│   ├── directory-governance.md        # 5 大目录支柱、命名规范与二阶耦合反例手册
+│   └── plan-schema.md                 # invoke-storage-plan.ps1 的 9 类 Action Schema 与示例
 ├── scripts/
 │   ├── fast-audit.ps1                 # 原生多线程只读深度采集器（通用零硬编码）
 │   ├── preflight-check.ps1            # 动手前探针（ACL + rstrtmgr.dll 句柄锁 + 跨工具变量 + Worktree/venv）

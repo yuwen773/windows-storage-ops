@@ -77,7 +77,7 @@ buckets, adopting directory/app relocation suggestions, or approving script exec
 
 ### Stage 2: Safe Basic Disk Cleanup
 For user-approved cleanup items:
-1. Build a structured JSON plan (`actions[]`) targeting only approved items:
+1. Build a structured JSON plan (`actions[]` per [plan-schema.md](./references/plan-schema.md)) targeting only approved items:
    - Live caches (`Temp`, media/browser caches) → `clean_cache_best_effort`
    - Deep build artifacts (`node_modules`, `.venv`, `target`, obsolete dirs) → `remove_longpath_dir`
    - Verified leftover files (old installers, diagnostic dumps) → `remove_file`
@@ -127,7 +127,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "<SKILL_DIR>\scripts\quarter
 ## Anti-Pattern Blacklist (Never Do These)
 
 - Never use raw PowerShell `Move-Item` on large same-volume dirs (partial-splits on ACL/lock errors).
-- Never rely solely on PowerShell 5.1 `Remove-Item -Recurse` for `node_modules` (>260 char `MAX_PATH`) or live caches.
+- Never rely solely on PowerShell 5.1 `Remove-Item -Recurse` for `node_modules` (>260 char `MAX_PATH`) or live caches, and never run `robocopy /MIR` or `/E /MOVE` without stripping Directory Junctions first / passing `/XJ`.
 - Never omit `@(...)` around dynamic collections before splatting/indexing in PowerShell 5.1.
 - Never mix multiple bare `Select-Object`/`Format-Table` objects into one stdout stream (pipe each through `| Format-Table -AutoSize | Out-String`).
 - Never treat `WinSxS`, `Windows\Installer`, active DB data, or dirty Git worktrees as plain trash.

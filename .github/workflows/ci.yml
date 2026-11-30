@@ -12,7 +12,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Verify required Born-Ready files
         shell: pwsh
@@ -23,6 +23,7 @@ jobs:
             'README.en.md',
             'LICENSE',
             '.claude-plugin/marketplace.json',
+            'references/plan-schema.md',
             'examples/real-workstation-case.md',
             'tests/test-prompts.json',
             'assets/demo.gif',

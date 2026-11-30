@@ -3,6 +3,21 @@
 All notable changes to `windows-storage-ops` are documented in this file.
 Every release explains **why** changes were made, not just what changed.
 
+## [Unreleased]
+
+### Why These Fixes Were Made
+A live second-round audit on real Windows 11 environments uncovered several subtle edge cases masked by happy-path CI:
+- `robocopy /MIR /XJ` can still traverse and purge inside **destination** NTFS Directory Junctions (common in `pnpm` workspaces), and `cmd rd /s /q` on `\\?\` paths follows junctions too.
+- `verify-skill.ps1` previously hardcoded maintainer-specific denylist strings inside the public script itself, and missed regression assertions for `$`-containing paths, no-BOM configs, and `$null` env-var rollbacks.
+- Several PowerShell 5.1 edge cases surfaced in live runs: `Set-EnvVarIdempotent -Value $null` binding error during undo, BOM injection on config edits, truncated quoted MySQL `--defaults-file` paths containing spaces, UTF-16 NUL bytes in `wsl --list --verbose`, and slow single-threaded `Get-ChildItem` recursion in `quarterly-audit.ps1`.
+
+### Security & Bug Fixes
+- **Junction-Safe Long-Path Deletion (`safe-fs.ps1`, `invoke-storage-plan.ps1`, `verify-skill.ps1`)**: Added a non-traversing `.NET` ReparsePoint walker to unlink all nested Junctions/symlinks **before** `robocopy /MIR /XJ /XJD`, added `/XJ` to cross-volume moves, and locked in an end-to-end Junction preservation test in CI.
+- **Universal Privacy Scanner (`verify-skill.ps1`, `.gitignore`)**: Removed hardcoded maintainer strings from `verify-skill.ps1`, replaced them with generic public secret/user-path regexes plus optional `.privacy-denylist.local` support, and made `safe-fs.ps1` synopsis & README clone paths runtime-neutral.
+- **Hardened Undo Rollback & UTF-8 No-BOM Preservation (`safe-fs.ps1`, `invoke-storage-plan.ps1`)**: Added `[AllowEmptyString()]` + empty-as-`$null` handling to `Set-EnvVarIdempotent`; switched all `undo_*.ps1` commands to single-quoted `ConvertTo-PsLiteral` escaping (`$`-safe); preserved original UTF-8 BOM/no-BOM bytes in `update_text_replace`; eliminated trailing `\r\n`/BOM in `PATH` backups and `result_*.json`.
+- **Audit Parsing & 8x Faster Quarterly Check (`fast-audit.ps1`, `quarterly-audit.ps1`)**: Fixed quoted MySQL `--defaults-file` regex for paths with spaces, set `$env:WSL_UTF8='1'` + NUL stripping for `wsl --list --verbose`, and switched `quarterly-audit.ps1` to shared multi-threaded `Get-DirStatsFast`.
+- **Docs & CI**: Added [references/plan-schema.md](references/plan-schema.md), upgraded [README.en.md](README.en.md), temporarily removed the unindexed `skills.sh` badge, and bumped CI `actions/checkout` to `v5`.
+
 ## [1.0.0] - 2026-11-26
 
 ### Why This Release Exists
