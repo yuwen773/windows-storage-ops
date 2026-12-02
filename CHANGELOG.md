@@ -3,6 +3,32 @@
 All notable changes to `windows-storage-ops` are documented in this file.
 Every release explains **why** changes were made, not just what changed.
 
+## [Unreleased]
+
+### Why These Changes Were Made
+The v1.1.0 release notes mention that the `skills.sh` badge was **temporarily
+removed** because the skill was not indexed yet - a badge pointing at a page
+that does not exist renders as a red "resource not found" and looks like a
+broken link. That removal was correct at the time, but it left the skill
+invisible to the one directory it is installable from: `npx skills add
+yuwen773/windows-storage-ops` had never actually been run against the
+published repo, so the install telemetry that drives the index had never been
+emitted.
+
+### Changed
+- **Restored the `skills.sh` badge** in `README.md` and `README.en.md`, now that
+  the skill has been installed through the skills CLI and picked up by the
+  directory index. The badge reads `Skills: <install count>` - it counts
+  installs, not skills - and links to the skill page
+  `https://skills.sh/yuwen773/windows-storage-ops`.
+- **Triggered the indexing install** with telemetry enabled. Two things
+  silently prevent the index from ever learning about a repo: the
+  `DISABLE_TELEMETRY` environment variable that Claude Code's own harness
+  exports into every `npx` child process, and the CLI's anonymous
+  `api.github.com` privacy check, whose 60-per-hour budget is easy to exhaust
+  on a shared egress IP - when that check fails, the CLI drops the install
+  event without a word.
+
 ## [1.1.0] - 2026-11-30
 
 ### Why These Fixes Were Made

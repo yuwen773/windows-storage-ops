@@ -7,6 +7,7 @@
 > *「普通清理工具只会帮你删 Temp；真正拖垮 Windows 开发机的，是藏在深水区的虚胖虚拟盘、满地乱爬的 Worktree、吃光内存的全文索引和一挪就炸的目录耦合。」*
 
 [![Agent Skills](https://img.shields.io/badge/Agent%20Skills-windows--storage--ops-blueviolet)](SKILL.md)
+[![skills.sh](https://skills.sh/b/yuwen773/windows-storage-ops)](https://skills.sh/yuwen773/windows-storage-ops)
 [![Windows CI](https://github.com/yuwen773/windows-storage-ops/actions/workflows/ci.yml/badge.svg)](https://github.com/yuwen773/windows-storage-ops/actions/workflows/ci.yml)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-blue)](SKILL.md)
 [![Runtime](https://img.shields.io/badge/Runtime-Antigravity%20%7C%20Claude%20Code%20%7C%20Codex%20%7C%20Cursor-10b981)](SKILL.md)
