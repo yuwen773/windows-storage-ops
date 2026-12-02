@@ -66,6 +66,10 @@ npx skills add yuwen773/windows-storage-ops
 # Antigravity: ~/.gemini/config/skills/windows-storage-ops
 # Project-local: .agents/skills/windows-storage-ops
 git clone https://github.com/yuwen773/windows-storage-ops ~/.claude/skills/windows-storage-ops
+
+# Option 3: Download the .skill package attached to the release
+# (offline / air-gapped distribution). Unzip windows-storage-ops.skill into
+# your Skills directory.
 ```
 
 First prompt after installing:
@@ -95,7 +99,7 @@ Run a read-only deep disk audit of my Windows drives first without modifying any
 - [references/deep-audit-protocol.md](references/deep-audit-protocol.md): Phase 0–8 read-only audit rules & 4-bucket reclaimable classification.
 - [references/directory-governance.md](references/directory-governance.md): 5-pillar data drive layout & second-order coupling traps.
 - [references/plan-schema.md](references/plan-schema.md): Complete JSON schema & example for all 9 `invoke-storage-plan.ps1` actions.
-- [scripts/](scripts/): Native PowerShell 5.1 automation (`fast-audit.ps1`, `preflight-check.ps1`, `safe-fs.ps1`, `invoke-storage-plan.ps1`, `new-admin-task.ps1`, `quarterly-audit.ps1`, `verify-skill.ps1`).
+- [scripts/](scripts/): Native PowerShell 5.1 automation (`fast-audit.ps1`, `preflight-check.ps1`, `safe-fs.ps1`, `invoke-storage-plan.ps1`, `new-admin-task.ps1`, `quarterly-audit.ps1`, `verify-skill.ps1`) plus `build_skill.py`, which validates the payload and builds the distributable `.skill` package.
 
 ---
 

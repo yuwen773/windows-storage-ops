@@ -3,6 +3,34 @@
 All notable changes to `windows-storage-ops` are documented in this file.
 Every release explains **why** changes were made, not just what changed.
 
+## [1.1.2] - 2026-12-02
+
+### Why These Changes Were Made
+The sibling skill `windows-network-ops` ships a `.skill` package as a release
+asset, so it can be installed in offline or air-gapped environments without
+`git clone` or a working `npx`. `windows-storage-ops` had no equivalent: its
+v1.1.1 release was notes-only, which made it the one distribution channel the
+skill could not reach. This release closes that gap without changing a single
+line of the skill's behaviour.
+
+### Added
+- **`scripts/build_skill.py`**: validates the payload (required scripts and
+  references, frontmatter name and trigger/boundary text) and builds
+  `dist/windows-storage-ops.skill` - a zip containing only the runtime payload
+  (`SKILL.md`, `references/`, `scripts/`), never the README, CHANGELOG, demo
+  assets or test files. Mirrors the sibling repo's builder so both skills are
+  packaged the same way.
+- **`package` CI job**: runs the builder on Ubuntu for every push and uploads
+  the `.skill` file as a workflow artifact, so the package can be reproduced
+  from the repository without a Windows machine.
+- **Offline install instructions** in both READMEs (option 3: unzip the release
+  `.skill` into your Skills directory).
+
+### Changed
+- `.gitignore` now excludes `dist/` and `*.skill` - the package is a release
+  asset, not a tracked file.
+- `README.md` / `README.en.md` file maps list `scripts/build_skill.py`.
+
 ## [1.1.1] - 2026-12-02
 
 ### Why These Changes Were Made

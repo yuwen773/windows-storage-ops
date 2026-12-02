@@ -70,6 +70,9 @@ npx skills add yuwen773/windows-storage-ops
 # Antigravity: ~/.gemini/config/skills/windows-storage-ops
 # 项目通用:    .agents/skills/windows-storage-ops
 git clone https://github.com/yuwen773/windows-storage-ops ~/.claude/skills/windows-storage-ops
+
+# 方式 3：下载 release 里的 .skill 包（离线环境 / 内网分发）
+# 把 windows-storage-ops.skill 解压到你的 Skills 目录即可
 ```
 
 装完后，直接对你的 Agent 说这**第一句话**：
@@ -154,6 +157,7 @@ windows-storage-ops/
 │   ├── new-admin-task.ps1             # 零嵌套引号 UAC 管理员启动器生成器（自动禁 QuickEdit）
 │   ├── quarterly-audit.ps1            # 5 秒季度防反弹健康巡检
 │   └── verify-skill.ps1               # 自动化自检套件（隐私/语法/JSON/沙箱回滚）
+│   └── build_skill.py                 # 打包脚本：校验并生成可分发的 .skill 包
 ├── examples/
 │   └── real-workstation-case.md       # 真实脱敏工作站治理全案（释放 153 GB）
 └── tests/
