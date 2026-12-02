@@ -3,7 +3,7 @@
 All notable changes to `windows-storage-ops` are documented in this file.
 Every release explains **why** changes were made, not just what changed.
 
-## [Unreleased]
+## [1.1.1] - 2026-12-02
 
 ### Why These Changes Were Made
 The v1.1.0 release notes mention that the `skills.sh` badge was **temporarily
